@@ -1,195 +1,103 @@
-# Corporate Mobility Platform with Vehicle Report Dashboard
+# Hackathon geo
 
-A modern Next.js application for corporate vehicle management with real-time routing and comprehensive analytics dashboard.
+Hackathon prototype that compares driving, public transport, and walking routes in the browser, then estimates trip cost and CO₂ from vehicle data and published emission factors.
 
-## Features
+The main screen uses the Google Maps JavaScript API for directions. A second page, `/dashboard`, aggregates a static trip log and shows mileage, cost, duration, and emissions.
 
-### 🚗 Smart Journey Planning
-- **Real-time Google Maps Integration**: Calculate routes for driving, public transport, and walking
-- **Multi-transport Options**: Compare car, public transport, and walking with real emissions data
-- **User Profile System**: 30+ predefined user profiles with department and vehicle preferences
-- **Car Model Selection**: 14+ vehicle models across all fuel types and market segments
-- **Live Route Calculation**: Dynamic duration, distance, and cost calculations
-- **Eco-friendly Detection**: Highlight sustainable transport options
+## What the app does
 
-### 📊 Vehicle Report Dashboard
-- **Comprehensive Analytics**: Track mileage, fuel consumption, costs, and emissions
-- **Advanced Filtering**: Filter by period (Today, This Month, This Quarter, Year to Date), driver, and car model
-- **CO₂ Emission Analysis**: Detailed emission tracking with performance ratings
-- **Environmental Impact**: Calculate trees needed to offset carbon footprint
-- **Efficiency Insights**: Fuel efficiency ratings, cost per km, and average speed analysis
-- **Real-time Data**: Dashboard updates immediately when filters change
+- Looks up a start point and destination and draws the selected route on a map.
+- Requests driving, transit, and walking directions from Google Maps.
+- Lets the user pick a sample employee profile and a car from local JSON files.
+- Estimates car cost from distance, vehicle efficiency, and a fixed Czech fuel/electricity price table.
+- Estimates trip CO₂ from distance, fuel type, and vehicle segment factors in `public/data/emissions.json`.
+- Marks lower-emission options in the comparison list.
+- Saves a selected trip through `POST /api/save-trip` when the caller is authenticated.
+- Shows a vehicle report dashboard with filters for period, driver, and car model.
 
-## Quick Start
+This is a demo, not a fleet-management product. Profiles, cars, and historical trips are sample data.
 
-1. **Install Dependencies**
-   ```bash
-   npm install
-   ```
+## Architecture and stack
 
-2. **Configure environment variables**
-   ```bash
-   cp .env.example .env.local
-   ```
-   Set at least `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` for the routing demo. Restrict that key by HTTP referrer in Google Cloud. Paid AI routes (`/api/openai/*`, `/api/anthropic/*`, `/api/replicate/*`, `/api/deepgram`) require `API_ROUTE_SECRET` (header `x-api-secret`) or a signed-in Firebase ID token — they fail closed if neither is configured.
+| Layer | Implementation |
+| --- | --- |
+| App | Next.js 15 App Router, React 18, TypeScript |
+| UI | Tailwind CSS, small local UI primitives |
+| Maps | `@googlemaps/js-api-loader`, Google Maps Directions in the browser |
+| Data | JSON files under `public/data/` and `data/` |
+| Auth for APIs | Shared secret `API_ROUTE_SECRET` (`x-api-secret` or `Authorization: Bearer`) or a Firebase ID token |
+| Optional server routes | OpenAI, Anthropic, Replicate, and Deepgram handlers under `src/app/api/` |
 
-3. **Start Development Server**
-   ```bash
-   npm run dev
-   ```
+Important paths:
 
-4. **Access the Application**
-   - Main App: http://localhost:3000
-   - Dashboard: http://localhost:3000/dashboard
+- `src/app/page.tsx` — routing UI
+- `src/app/dashboard/page.tsx` — trip report dashboard
+- `src/components/GoogleMapsRouting.tsx` — map, route comparison, cost and CO₂ estimates
+- `src/app/api/save-trip/route.ts` — authenticated trip writer
+- `src/lib/apiProtect.ts` — API auth, rate limits, payload checks
+- `src/middleware.ts` — applies those checks to `/api/*`
 
-## Navigation
+The dashboard reads `public/data/all-trips.json`. `POST /api/save-trip` writes `data/all-trips.json` and `data/last-trip.json` on the server filesystem. Those two trip logs are separate in this prototype.
 
-### From Main App to Dashboard
-- Click the **"Dashboard"** button in the top-right corner of the main interface
-- This takes you to the Vehicle Report Dashboard
+## Run locally
 
-### From Dashboard to Main App
-- Click the **"Home"** button in the top-left corner of the dashboard
-- This returns you to the journey planning interface
+Requirements: Node.js 18.18+ and npm.
 
-## Dashboard Usage
-
-### Filter Controls
-1. **Period Filter**: 
-   - Today: Shows only trips from the current calendar day
-   - Week: Shows trips from the last 7 days
-   - Month: Shows trips from the current month
-   - Year: Shows trips from the current year
-
-2. **Driver Name Filter**: 
-   - Select from dropdown of all user IDs in the system
-   - Filters trips to show only the selected driver's journeys
-   - When a driver is selected, the car model dropdown automatically filters to show only cars that driver has used
-
-3. **Car Model Filter**: 
-   - Select from dropdown of vehicle models available for the selected driver
-   - If no driver is selected, shows all vehicle models in the trip log
-   - Automatically resets when driver selection changes to a driver who hasn't used the previously selected car
-
-### Metrics Displayed
-
-#### Main Metrics Cards
-- **Total Mileage**: Sum of all trip distances in kilometers
-- **Fuel Consumption**: Average fuel consumption per 100km with efficiency rating
-- **Trip Duration**: Total time spent on trips (formatted as hours and minutes)
-- **Total Costs**: Sum of all trip costs in CZK
-
-#### CO₂ Emission Analysis
-- **Emissions per Kilometer**: Calculated in grams with color-coded rating system:
-  - 0-50g: Excellent (Green)
-  - 50-100g: Good (Light Green)
-  - 100-150g: Moderate (Yellow)
-  - 150-200g: High (Orange)
-  - 200g+: Very High (Red)
-- **Progress Bar**: Visual representation of emission level
-- **Emission Tile**: Large display of current emission level with range information
-
-#### Efficiency Insights
-- **Fuel Efficiency**: Rating based on L/100km consumption
-- **Cost per Km**: Average cost per kilometer traveled
-- **Average Speed**: Calculated from distance and duration data
-
-#### Environmental Impact
-- **Total CO₂ Emitted**: Sum of all emissions in kilograms
-- **Trees to Offset**: Number of trees needed to offset emissions (21kg CO₂ per tree per year)
-- **Carbon Footprint Rating**: 
-  - Low: <100kg
-  - Moderate: 100-500kg
-  - High: >500kg
-
-## Data Structure
-
-The dashboard reads from `/public/data/all-trips.json` with the following trip record structure:
-
-```json
-{
-  "userId": "user1",
-  "userDepartment": "Sales",
-  "carModel": "Fiesta",
-  "distance": "8.56",
-  "duration": "21 min",
-  "co2Emissions": "1.23kg CO₂",
-  "cost": "265 CZK",
-  "carEfficiency": "6.0L/100km",
-  "tripTimestamp": "2025-05-31T07:00:08.085Z"
-}
+```bash
+npm install
+cp .env.example .env.local
 ```
 
-## Technical Features
+Set at least `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. Restrict that browser key by HTTP referrer in Google Cloud.
 
-- **Next.js 14 App Router**: Modern React framework with server-side rendering
-- **TypeScript**: Full type safety throughout the application
-- **Tailwind CSS**: Utility-first CSS framework for responsive design
-- **Real-time Calculations**: All metrics update immediately when filters change
-- **Responsive Design**: Mobile-first approach that works on all screen sizes
-- **Glassmorphism UI**: Modern design with backdrop blur effects and gradients
+Protected API routes fail closed unless `API_ROUTE_SECRET` or `NEXT_PUBLIC_FIREBASE_PROJECT_ID` is set. Send the shared secret as `x-api-secret`. Do not put `API_ROUTE_SECRET` in a `NEXT_PUBLIC_` variable.
 
-## File Structure
-
-```
-src/
-├── app/
-│   ├── page.tsx              # Main routing application
-│   ├── dashboard/
-│   │   └── page.tsx          # Vehicle Report Dashboard
-│   └── layout.tsx
-├── components/
-│   ├── GoogleMapsRouting.tsx # Main routing component
-│   └── ui/                   # Reusable UI components
-└── lib/                      # Utilities and contexts
-
-public/
-└── data/
-    ├── all-trips.json        # Trip log data
-    ├── users.json           # User profiles
-    ├── cars.json            # Vehicle models
-    └── emissions.json       # Emission factors
+```bash
+npm run dev
 ```
 
-## Sample Data
+- Routing UI: http://localhost:3000
+- Dashboard: http://localhost:3000/dashboard
 
-The application includes comprehensive sample data:
-- **16 trip records** spanning multiple time periods
-- **3 trips for today** (for testing "Today" filter)
-- **Multiple car models**: Tesla Model S, Ford Fiesta, MINI Cooper D, etc.
-- **Various fuel types**: Petrol, Diesel, Hybrid, PHEV, BEV
-- **Different trip distances**: From 8km city trips to 98km intercity journeys
+Production build:
 
-## Security notes
+```bash
+npm run build
+npm start
+```
 
-Paid provider keys stay on the server. `/api/deepgram` no longer returns `DEEPGRAM_API_KEY`; authenticated clients receive a 30-second Deepgram token instead. There is no Next.js rewrite that proxies `/api/*` to OpenAI.
+Checks used in this repo:
 
-If this repository was ever deployed or the Maps key was committed, rotate credentials in the Deepgram, OpenAI, Anthropic, Replicate, and Google Cloud consoles. Use a new Maps key in `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` and restrict it by HTTP referrer.
+```bash
+npx tsc --noEmit
+npm run lint
+npx tsx scripts/test-api-protect.ts
+```
 
-See **[SECURITY.md](./SECURITY.md)** for the full rotation checklist (`API_ROUTE_SECRET` included).
+`scripts/test-api-protect.ts` expects a completed `npm run build` because it starts `next start` and asserts that unauthenticated `POST /api/save-trip` returns `401`.
 
-## Troubleshooting
+## API protection
 
-### No Data Showing
-- Check that you have trips in the selected time period
-- Try changing the filter to "Year to Date" to see all available data
-- Ensure the trip data file is accessible at `/public/data/all-trips.json`
+Every `/api/*` route, including `/api/save-trip`, requires the same authorization. Unauthenticated requests receive `401`. If neither the shared secret nor a Firebase project ID is configured, the routes return `503`.
 
-### Filters Not Working
-- Make sure trip timestamps are in valid ISO format
-- Check that car models and user IDs in the data match the filter dropdown options
+`POST /api/save-trip` also:
 
-### Dashboard Not Loading
-- Verify the dashboard route is accessible at `/dashboard`
-- Check browser console for any JavaScript errors
-- Ensure all dependencies are installed with `npm install`
+- Accepts only the known trip fields, as strings, with length limits
+- Rejects unknown keys, non-object bodies, and control characters
+- Caps the on-disk trip log at 500 records
+- Limits request bodies to 8 KB
 
-## Contributing
+Provider keys stay on the server. `/api/deepgram` does not return `DEEPGRAM_API_KEY`; an authenticated client receives a short-lived Deepgram token instead.
 
-The dashboard is designed to be easily extensible:
-- Add new metrics by extending the `metrics` calculation object
-- Add new filters by expanding the `FilterState` interface
-- Customize the UI by modifying the Tailwind classes
-- Add new chart types by integrating charting libraries
+If this repository was ever deployed, or if a Maps key was committed, rotate credentials in the Deepgram, OpenAI, Anthropic, Replicate, and Google Cloud consoles. See [SECURITY.md](./SECURITY.md).
 
-This platform provides a complete solution for corporate mobility management with both operational routing capabilities and comprehensive analytics for fleet optimization.
+## Limits
+
+- Google Maps must load in the browser; routing does not work without a valid Maps key and network access.
+- Cost and CO₂ figures are estimates from local tables, not live energy prices or measured vehicle telemetry.
+- Public transport cost uses a simple distance formula, with a separate train multiplier.
+- Sample users and cars are hardcoded JSON, not a real directory or fleet database.
+- Saving a trip writes local JSON files. That does not work on read-only or serverless filesystems, and the dashboard does not automatically read the file written by the API.
+- The trip log is capped at 500 records.
+- Optional AI routes are leftover template endpoints. They are unused by the routing and dashboard pages.
+- There is no production database, user account system on the main pages, or multi-tenant isolation.

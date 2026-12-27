@@ -3,9 +3,13 @@ import fs from "fs";
 import OpenAI from "openai";
 import { authorizeRequest, authErrorResponse } from "@/lib/apiProtect";
 
-const openai = new OpenAI();
-
 const MAX_AUDIO_CHARS = 8 * 1024 * 1024;
+
+function getOpenAIClient(): OpenAI | null {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return null;
+  return new OpenAI({ apiKey });
+}
 
 export async function POST(req: Request) {
   const auth = await authorizeRequest(req);
@@ -26,6 +30,11 @@ export async function POST(req: Request) {
   }
   if (base64Audio.length > MAX_AUDIO_CHARS) {
     return NextResponse.json({ error: "audio payload too large" }, { status: 413 });
+  }
+
+  const openai = getOpenAIClient();
+  if (!openai) {
+    return NextResponse.json({ error: "OpenAI is not configured" }, { status: 503 });
   }
 
   const audio = Buffer.from(base64Audio, "base64");

@@ -2,14 +2,70 @@ import { NextResponse } from "next/server";
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const DEFAULT_RATE_LIMIT = 10;
-const SAVE_TRIP_RATE_LIMIT = 30;
+
+export const MAX_STORED_TRIPS = 500;
+export const SAVE_TRIP_MAX_BODY_BYTES = 8 * 1024;
+
+const TRIP_FIELD_LIMITS = {
+  userId: 64,
+  userDepartment: 64,
+  userFuelType: 64,
+  userMarketSegment: 64,
+  carBrand: 64,
+  carModel: 64,
+  carFuelType: 64,
+  carEfficiency: 32,
+  distance: 32,
+  duration: 32,
+  co2Emissions: 32,
+  transportType: 64,
+  cost: 32,
+  startLocation: 200,
+  destination: 200,
+  scheduledDateTime: 40,
+  tripTimestamp: 40,
+} as const;
+
+const TRIP_ALLOWED_KEYS = Object.keys(TRIP_FIELD_LIMITS) as Array<keyof typeof TRIP_FIELD_LIMITS>;
+const TRIP_REQUIRED_KEYS = [
+  "userId",
+  "startLocation",
+  "destination",
+  "distance",
+  "duration",
+  "transportType",
+] as const;
+
+export type TripPayload = {
+  userId: string;
+  userDepartment: string;
+  userFuelType: string;
+  userMarketSegment: string;
+  carBrand: string;
+  carModel: string;
+  carFuelType: string;
+  carEfficiency: string;
+  distance: string;
+  duration: string;
+  co2Emissions: string;
+  transportType: string;
+  cost: string;
+  startLocation: string;
+  destination: string;
+  scheduledDateTime: string;
+  tripTimestamp: string;
+};
+
+export type ValidateTripResult =
+  | { ok: true; trip: TripPayload }
+  | { ok: false; error: string };
 
 type RateBucket = { count: number; resetAt: number };
 
 const rateBuckets = new Map<string, RateBucket>();
 
-export function isPublicApiPath(pathname: string): boolean {
-  return pathname === "/api/save-trip";
+export function isPublicApiPath(_pathname: string): boolean {
+  return false;
 }
 
 export function getClientIp(req: Request): string {
@@ -40,10 +96,6 @@ export function checkRateLimit(
 
   existing.count += 1;
   return { ok: true };
-}
-
-export function saveTripRateLimit(): number {
-  return SAVE_TRIP_RATE_LIMIT;
 }
 
 function timingSafeEqual(a: string, b: string): boolean {
@@ -160,7 +212,62 @@ export function maxBodyBytesForPath(pathname: string): number {
   if (pathname.includes("/transcribe")) return 12 * 1024 * 1024;
   if (pathname.includes("/replicate")) return 32 * 1024;
   if (pathname.includes("/deepgram")) return 4 * 1024;
+  if (pathname === "/api/save-trip") return SAVE_TRIP_MAX_BODY_BYTES;
   return 100 * 1024;
+}
+
+function hasDisallowedControlChars(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 32 || code === 127) return true;
+  }
+  return false;
+}
+
+/**
+ * Accept only the known trip fields, with string types and bounded lengths.
+ * Extra keys, nested objects, and oversized values are rejected.
+ */
+export function validateTripPayload(input: unknown): ValidateTripResult {
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { ok: false, error: "Trip payload must be a JSON object" };
+  }
+
+  const record = input as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!TRIP_ALLOWED_KEYS.includes(key as keyof typeof TRIP_FIELD_LIMITS)) {
+      return { ok: false, error: `Unexpected field: ${key}` };
+    }
+  }
+
+  const trip = {} as TripPayload;
+
+  for (const key of TRIP_ALLOWED_KEYS) {
+    const value = record[key];
+    if (value === undefined) {
+      trip[key] = "";
+      continue;
+    }
+    if (typeof value !== "string") {
+      return { ok: false, error: `${key} must be a string` };
+    }
+    const limit = TRIP_FIELD_LIMITS[key];
+    if (value.length > limit) {
+      return { ok: false, error: `${key} exceeds ${limit} characters` };
+    }
+    if (hasDisallowedControlChars(value)) {
+      return { ok: false, error: `${key} contains invalid characters` };
+    }
+    trip[key] = value;
+  }
+
+  for (const key of TRIP_REQUIRED_KEYS) {
+    if (!trip[key].trim()) {
+      return { ok: false, error: `${key} is required` };
+    }
+  }
+
+  return { ok: true, trip };
 }
 
 export function rejectOversizedBody(req: Request, pathname: string): NextResponse | null {
