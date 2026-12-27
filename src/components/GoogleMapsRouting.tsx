@@ -766,13 +766,25 @@ const GoogleMapsRouting: React.FC = () => {
                   tripTimestamp: ''
                 };
                 try {
+                  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                  try {
+                    const { auth } = await import('../lib/firebase/firebase');
+                    const user = auth.currentUser;
+                    if (user) {
+                      headers.Authorization = `Bearer ${await user.getIdToken()}`;
+                    }
+                  } catch {
+                    // Firebase is optional for the maps demo; the API still requires auth.
+                  }
                   const response = await fetch('/api/save-trip', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers,
                     body: JSON.stringify(tripData),
                   });
                   const result = await response.json();
-                  if (result.success) {
+                  if (response.status === 401 || response.status === 503) {
+                    alert('Saving a trip requires authentication.');
+                  } else if (result.success) {
                     alert('Trip saved!');
                   } else {
                     alert('Failed to save trip.');
@@ -782,7 +794,7 @@ const GoogleMapsRouting: React.FC = () => {
                 }
               }}
             >
-              Let's Ride
+              {"Let's Ride"}
             </Button>
           </div>
         )}

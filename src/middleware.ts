@@ -4,24 +4,14 @@ import {
   authErrorResponse,
   checkRateLimit,
   getClientIp,
-  isPublicApiPath,
   rateLimitExceededResponse,
   rateLimitForPath,
   rejectOversizedBody,
-  saveTripRateLimit,
 } from "@/lib/apiProtect";
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const ip = getClientIp(request);
-
-  if (isPublicApiPath(pathname)) {
-    const limited = checkRateLimit(`save-trip:${ip}`, saveTripRateLimit());
-    if (!limited.ok) {
-      return rateLimitExceededResponse(limited.retryAfterSec);
-    }
-    return NextResponse.next();
-  }
 
   const oversized = rejectOversizedBody(request, pathname);
   if (oversized) return oversized;
